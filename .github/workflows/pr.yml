@@ -80,6 +80,7 @@ jobs:
           done
 
   e2e:
+    name: e2e ${{ matrix.project }} (${{ matrix.shard }}/${{ matrix.shards }})
     needs: plan
     if: needs.plan.outputs.any == 'true'
     strategy:
