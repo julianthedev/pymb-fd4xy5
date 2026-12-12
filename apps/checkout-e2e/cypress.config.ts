@@ -2,6 +2,7 @@ const path = require('node:path');
 const { nxE2EPreset } = require('@nx/cypress/plugins/cypress-preset');
 const { defineConfig } = require('cypress');
 const faults = require('../../faults.json');
+const { withCoverage } = require('../../tools/cypress/coverage-node');
 
 module.exports = defineConfig({
   reporter: 'junit',
@@ -13,7 +14,7 @@ module.exports = defineConfig({
   retries: { runMode: Number(process.env['CYPRESS_RUN_RETRIES'] ?? 0), openMode: 0 },
   video: false,
   screenshotOnRunFailure: false,
-  e2e: {
+  e2e: withCoverage({
     ...nxE2EPreset(__filename, {
       cypressDir: 'src',
       bundler: 'vite',
@@ -31,5 +32,5 @@ module.exports = defineConfig({
       FAULTS_ENABLED: process.env['FAULTS_ENABLED'] !== 'false',
       WORKLOAD_SCALE: Number(process.env['WORKLOAD_SCALE'] ?? 1),
     },
-  },
+  }),
 });

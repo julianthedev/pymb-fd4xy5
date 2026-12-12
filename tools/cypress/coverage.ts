@@ -1,0 +1,54 @@
+// Browser half of the optional coverage recorder (see coverage-node.js).
+// Uses V8 precise coverage over CDP, so no build instrumentation is needed; the app
+// only needs source maps. Does nothing unless the Node half enabled it.
+
+const TASK = 'specCoverage:record';
+const FLAG = 'SPEC_COVERAGE_RECORDER';
+
+interface CdpScript {
+  url: string;
+  functions: { ranges: { startOffset: number; count: number }[] }[];
+}
+
+const enabled = () => Cypress.expose(FLAG) === true && Cypress.browser.family === 'chromium';
+const cdp = (command: string, params: Record<string, unknown> = {}) =>
+  Promise.resolve(Cypress.automation('remote:debugger:protocol', { command, params }));
+let startError: string | undefined;
+
+async function take() {
+  const base = { spec: Cypress.spec.relative, browser: Cypress.browser.name, scripts: [] as { url: string; starts: number[] }[] };
+  if (startError) return { ...base, error: startError };
+  try {
+    const origin = new URL(Cypress.config('baseUrl') ?? '').origin;
+    const res = (await cdp('Profiler.takePreciseCoverage')) as { result?: CdpScript[] } | null;
+    for (const s of res?.result ?? []) {
+      let u: URL;
+      try { u = new URL(s.url); } catch { continue; }
+      if (u.origin !== origin || u.pathname.startsWith('/__') || !/\.[cm]?js$/.test(u.pathname)) continue;
+      const starts: number[] = [];
+      // functions[0] is module top level: it means "loaded", not "used".
+      for (let i = 1; i < s.functions.length; i++) {
+        const r = s.functions[i]?.ranges[0];
+        if (r && r.count > 0) starts.push(r.startOffset);
+      }
+      base.scripts.push({ url: s.url, starts });
+    }
+    return base;
+  } catch (err) {
+    return { ...base, error: String(err) };
+  }
+}
+
+before(() => {
+  if (!enabled()) return;
+  startError = undefined;
+  const start = cdp('Profiler.enable')
+    .then(() => cdp('Profiler.startPreciseCoverage', { callCount: false, detailed: false }))
+    .catch((err: unknown) => { startError = String(err); });
+  cy.wrap(start, { log: false, timeout: 30_000 });
+});
+
+afterEach(() => {
+  if (!enabled()) return;
+  cy.wrap(take(), { log: false, timeout: 30_000 }).then((payload) => cy.task(TASK, payload, { log: false, timeout: 120_000 }));
+});
