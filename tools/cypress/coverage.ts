@@ -15,9 +15,11 @@ const cdp = (command: string, params: Record<string, unknown> = {}) =>
   Promise.resolve(Cypress.automation('remote:debugger:protocol', { command, params }));
 let startError: string | undefined;
 
-async function take() {
+async function take(testState: string | undefined) {
   const base = { spec: Cypress.spec.relative, browser: Cypress.browser.name, scripts: [] as { url: string; fns: number[] }[] };
   if (startError) return { ...base, error: startError };
+  // A failed test may have stopped early: its coverage can be partial, so flag it.
+  const failed = testState === 'failed' ? 'test failed: coverage may be partial' : undefined;
   try {
     const origin = new URL(Cypress.config('baseUrl') ?? '').origin;
     const res = (await cdp('Profiler.takePreciseCoverage')) as { result?: CdpScript[] } | null;
@@ -33,7 +35,7 @@ async function take() {
       }
       base.scripts.push({ url: s.url, fns });
     }
-    return base;
+    return failed ? { ...base, error: failed } : base;
   } catch (err) {
     return { ...base, error: String(err) };
   }
@@ -48,7 +50,7 @@ before(() => {
   cy.wrap(start, { log: false, timeout: 30_000 });
 });
 
-afterEach(() => {
+afterEach(function () {
   if (!enabled()) return;
-  cy.wrap(take(), { log: false, timeout: 30_000 }).then((payload) => cy.task(TASK, payload, { log: false, timeout: 120_000 }));
+  cy.wrap(take(this.currentTest?.state), { log: false, timeout: 30_000 }).then((payload) => cy.task(TASK, payload, { log: false, timeout: 120_000 }));
 });

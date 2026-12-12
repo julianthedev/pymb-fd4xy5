@@ -53,3 +53,4 @@ test-output
 
 # test reports
 junit/
+coverage-map/

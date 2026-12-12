@@ -1,0 +1,82 @@
+name: Coverage map
+# Nightly full e2e run on main that records which source files and functions each spec
+# executes. Faults off, no retries: the map must reflect real behavior only.
+on:
+  schedule:
+    - cron: '41 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-map
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: record (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [shop-e2e, checkout-e2e, admin-e2e, account-e2e]
+    env:
+      CI: true
+      NX_DAEMON: false
+      NX_NO_CLOUD: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec cypress install
+      - name: Build app (with source maps)
+        run: pnpm exec nx run "${PROJECT%-e2e}:build"
+        env:
+          PROJECT: ${{ matrix.project }}
+      - name: Full suite with coverage recording
+        run: pnpm exec cypress run --project "apps/${{ matrix.project }}"
+        env:
+          FAULTS_ENABLED: 'false'
+          WORKLOAD_SCALE: 0
+          CYPRESS_RUN_RETRIES: 0
+          COVERAGE_RECORDER: ${{ github.workspace }}/tools/cypress/recorder/plugin.js
+          COVERAGE_DIR: ${{ github.workspace }}/coverage-map/${{ matrix.project }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-map-${{ matrix.project }}
+          path: coverage-map/${{ matrix.project }}
+          if-no-files-found: error
+          retention-days: 14
+
+  merge:
+    needs: record
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-map-*
+          path: parts
+      - name: Merge
+        run: node tools/ci/merge-coverage.mjs parts coverage-map.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-map
+          path: coverage-map.json
+          retention-days: 30
