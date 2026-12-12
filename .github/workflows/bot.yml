@@ -1,0 +1,48 @@
+name: Traffic bot
+on:
+  schedule:
+    - cron: "23 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "Change kind (blank = random), e.g. lib:ui, app:shop, regression:tax-rate"
+        required: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: traffic-bot
+  cancel-in-progress: false
+
+jobs:
+  traffic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Push a synthetic change and dispatch PR checks
+        run: |
+          git config user.name "sandbox-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BRANCH="bot/${{ github.run_id }}"
+          git switch -c "$BRANCH"
+          KIND=$(node tools/bot/make-change.mjs "${{ inputs.kind }}")
+          git commit -am "bot: $KIND"
+          git push origin "$BRANCH"
+          gh workflow run pr.yml --ref "$BRANCH" -f base=main
+          echo "### $KIND on \`$BRANCH\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Re-run some failed runs
+        run: node tools/bot/rerun-failed.mjs
+      - name: Delete bot branches older than 3 days
+        run: |
+          cutoff=$(( $(date +%s) - 3*86400 ))
+          git for-each-ref --format='%(refname:lstrip=3) %(committerdate:unix)' refs/remotes/origin/bot/ |
+          while read -r ref ts; do
+            if [ "$ts" -lt "$cutoff" ]; then git push origin --delete "bot/$ref" || true; fi
+          done

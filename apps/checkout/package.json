@@ -1,0 +1,13 @@
+{
+  "name": "@org/checkout",
+  "version": "0.0.1",
+  "private": true,
+  "nx": {
+    "name": "checkout"
+  },
+  "dependencies": {
+    "@org/ui": "workspace:*",
+    "@org/data-access": "workspace:*",
+    "@org/utils": "workspace:*"
+  }
+}

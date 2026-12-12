@@ -1,0 +1,67 @@
+name: E2E
+on:
+  workflow_call:
+    inputs:
+      project: { type: string, required: true }
+      shard: { type: number, default: 1 }
+      shards: { type: number, default: 1 }
+  workflow_dispatch:
+    inputs:
+      project: { type: string, required: true, description: "e.g. shop-e2e" }
+      shard: { type: number, default: 1 }
+      shards: { type: number, default: 1 }
+
+permissions:
+  contents: read
+
+jobs:
+  cypress:
+    name: ${{ inputs.project }} (${{ inputs.shard }}/${{ inputs.shards }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CI: true
+      NX_DAEMON: false
+      NX_NO_CLOUD: true
+    steps:
+      - name: Prepare runner
+        env:
+          INFRA_FAIL_PCT: ${{ vars.INFRA_FAIL_PCT || 3 }}
+        run: |
+          # Simulates flaky runners / registry outages: a small share of jobs fail before tests.
+          if [ $((RANDOM % 100)) -lt "$INFRA_FAIL_PCT" ]; then
+            echo "::error::[injected-infra] simulated runner setup failure"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec cypress install
+      - name: Build app
+        run: pnpm exec nx run "${PROJECT%-e2e}:build"
+        env:
+          PROJECT: ${{ inputs.project }}
+      - name: Select specs for this shard
+        id: specs
+        run: echo "list=$(node tools/ci/shard-specs.mjs ${{ inputs.project }} ${{ inputs.shard }} ${{ inputs.shards }})" >> "$GITHUB_OUTPUT"
+      - name: Cypress
+        run: pnpm exec cypress run --project "apps/${{ inputs.project }}" --spec "${{ steps.specs.outputs.list }}"
+        env:
+          CYPRESS_RUN_RETRIES: ${{ vars.CYPRESS_RUN_RETRIES || 0 }}
+          FAULTS_ENABLED: ${{ vars.FAULTS_ENABLED || 'true' }}
+          WORKLOAD_SCALE: ${{ vars.WORKLOAD_SCALE || 1 }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: junit-${{ inputs.project }}-${{ inputs.shard }}-of-${{ inputs.shards }}-attempt-${{ github.run_attempt }}
+          path: junit/*.xml
+          if-no-files-found: ignore
+          retention-days: 30

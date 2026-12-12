@@ -1,0 +1,12 @@
+{
+  "name": "@org/admin",
+  "version": "0.0.1",
+  "private": true,
+  "nx": {
+    "name": "admin"
+  },
+  "dependencies": {
+    "@org/ui": "workspace:*",
+    "@org/data-access": "workspace:*"
+  }
+}

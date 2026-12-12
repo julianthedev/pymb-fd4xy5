@@ -1,0 +1,13 @@
+{
+  "name": "@org/account",
+  "version": "0.0.1",
+  "private": true,
+  "nx": {
+    "name": "account"
+  },
+  "dependencies": {
+    "@org/ui": "workspace:*",
+    "@org/data-access": "workspace:*",
+    "@org/utils": "workspace:*"
+  }
+}

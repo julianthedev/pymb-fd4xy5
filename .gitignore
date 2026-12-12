@@ -48,3 +48,8 @@ Thumbs.db
 .nx/polygraph
 .nx/self-healing
 .nx/migrate-runs
+vite.config.*.timestamp*
+test-output
+
+# test reports
+junit/

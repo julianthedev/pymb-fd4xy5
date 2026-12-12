@@ -1,0 +1,66 @@
+name: PR checks
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Base branch for nx affected
+        default: main
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.affected.outputs.matrix }}
+      any: ${{ steps.affected.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          CYPRESS_INSTALL_BINARY: 0
+      - name: Compute affected e2e projects
+        id: affected
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || format('origin/{0}', inputs.base || 'main') }}
+        run: node tools/ci/affected-e2e.mjs "$BASE" >> "$GITHUB_OUTPUT"
+      - name: Tag PR with affected apps
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABELS: ${{ steps.affected.outputs.labels }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          for l in $LABELS; do
+            gh label create "$l" --force >/dev/null 2>&1 || true
+            gh pr edit "$PR" --add-label "$l"
+          done
+
+  e2e:
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    uses: ./.github/workflows/e2e.yml
+    with:
+      project: ${{ matrix.project }}
+      shard: ${{ matrix.shard }}
+      shards: ${{ matrix.shards }}
