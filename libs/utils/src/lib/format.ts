@@ -20,7 +20,7 @@ export function initials(name: string): string {
     .split(/\s+/)
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase())
-    .slice(0, 2)
+    .slice(0, 1)
     .join('');
 }
 
