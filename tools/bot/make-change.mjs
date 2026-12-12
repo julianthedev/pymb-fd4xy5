@@ -9,6 +9,7 @@ const KINDS = [
   ['lib:data-access/products', 7], ['lib:data-access/cart', 7], ['lib:data-access/users', 6], ['lib:data-access/orders', 5],
   ['docs', 7],
   ['regression:tax-rate', 2], ['regression:search-case', 2], ['regression:initials', 1],
+  ['regression:email-search', 1], ['regression:role-count', 1], ['regression:discount', 1], ['regression:order-total', 1],
 ];
 
 const FILES = {
@@ -29,6 +30,10 @@ const REGRESSIONS = {
   'regression:tax-rate': ['libs/data-access/src/lib/cart.ts', 'export const TAX_RATE_PCT = 8;', 'export const TAX_RATE_PCT = 9;'],
   'regression:search-case': ['libs/data-access/src/lib/products.ts', 'p.name.toLowerCase().includes(q)', 'p.name.includes(q)'],
   'regression:initials': ['libs/utils/src/lib/format.ts', '.slice(0, 2)', '.slice(0, 1)'],
+  'regression:email-search': ['libs/data-access/src/lib/users.ts', ' || u.email.toLowerCase().includes(q)', ''],
+  'regression:role-count': ['libs/data-access/src/lib/users.ts', 'counts[u.role]++', 'counts[u.role] += u.active ? 1 : 0'],
+  'regression:discount': ['libs/data-access/src/lib/cart.ts', 'return percentOf(subtotal(lines), pct);', 'return percentOf(subtotal(lines), pct / 2);'],
+  'regression:order-total': ['libs/data-access/src/lib/orders.ts', 'totalCents: 19006,', 'totalCents: 19060,'],
 };
 
 function pick() {

@@ -7,7 +7,7 @@ const FLAG = 'SPEC_COVERAGE_RECORDER';
 
 interface CdpScript {
   url: string;
-  functions: { ranges: { startOffset: number; count: number }[] }[];
+  functions: { ranges: { startOffset: number; endOffset: number; count: number }[] }[];
 }
 
 const enabled = () => Cypress.expose(FLAG) === true && Cypress.browser.family === 'chromium';
@@ -16,7 +16,7 @@ const cdp = (command: string, params: Record<string, unknown> = {}) =>
 let startError: string | undefined;
 
 async function take() {
-  const base = { spec: Cypress.spec.relative, browser: Cypress.browser.name, scripts: [] as { url: string; starts: number[] }[] };
+  const base = { spec: Cypress.spec.relative, browser: Cypress.browser.name, scripts: [] as { url: string; fns: number[] }[] };
   if (startError) return { ...base, error: startError };
   try {
     const origin = new URL(Cypress.config('baseUrl') ?? '').origin;
@@ -25,13 +25,13 @@ async function take() {
       let u: URL;
       try { u = new URL(s.url); } catch { continue; }
       if (u.origin !== origin || u.pathname.startsWith('/__') || !/\.[cm]?js$/.test(u.pathname)) continue;
-      const starts: number[] = [];
-      // functions[0] is module top level: it means "loaded", not "used".
+      // Flat [start, end, executed] per function. functions[0] is module top level: skipped.
+      const fns: number[] = [];
       for (let i = 1; i < s.functions.length; i++) {
         const r = s.functions[i]?.ranges[0];
-        if (r && r.count > 0) starts.push(r.startOffset);
+        if (r) fns.push(r.startOffset, r.endOffset, r.count > 0 ? 1 : 0);
       }
-      base.scripts.push({ url: s.url, starts });
+      base.scripts.push({ url: s.url, fns });
     }
     return base;
   } catch (err) {
