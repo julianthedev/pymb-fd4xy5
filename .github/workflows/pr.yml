@@ -107,13 +107,6 @@ jobs:
         if: env.HAS_ENGINE == 'true'
         with:
           node-version: 24
-      - name: Build engine
-        if: env.HAS_ENGINE == 'true'
-        working-directory: .engine
-        run: |
-          cargo build --release --locked --bin verdict-select
-          pnpm install --frozen-lockfile --filter "./packages/cli"
-          pnpm --filter "./packages/cli" build
       - name: Latest coverage map
         if: env.HAS_ENGINE == 'true'
         env:
@@ -130,11 +123,7 @@ jobs:
         if: env.HAS_ENGINE == 'true'
         env:
           BASE: ${{ github.event.pull_request.base.sha || format('origin/{0}', inputs.base || 'main') }}
-        run: |
-          mkdir -p .shadow/junit
-          node .engine/tools/shadow/run.mjs --map .shadow/coverage-map.json --junit .shadow/junit \
-            --base "$BASE" --engine .engine/target/release/verdict-select --out .shadow/result.json \
-            | tee .shadow/summary.md >> "$GITHUB_STEP_SUMMARY"
+        run: bash .engine/tools/shadow/ci.sh .shadow/coverage-map.json .shadow/junit "$BASE" .shadow | tee .shadow/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Comment on PR
         if: env.HAS_ENGINE == 'true' && github.event_name == 'pull_request'
         env:
