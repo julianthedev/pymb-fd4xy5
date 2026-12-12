@@ -64,3 +64,85 @@ jobs:
       project: ${{ matrix.project }}
       shard: ${{ matrix.shard }}
       shards: ${{ matrix.shards }}
+
+  # Reports which specs test selection WOULD have run. Never skips anything, never fails the PR.
+  shadow:
+    needs: [plan, e2e]
+    if: always() && needs.plan.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    env:
+      HAS_ENGINE: ${{ secrets.ENGINE_DEPLOY_KEY != '' }}
+    steps:
+      - name: Skip without engine access (e.g. fork PRs)
+        if: env.HAS_ENGINE != 'true'
+        run: echo "::notice::shadow mode skipped (no engine access)"
+      - uses: actions/checkout@v4
+        if: env.HAS_ENGINE == 'true'
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        if: env.HAS_ENGINE == 'true'
+        with:
+          repository: ${{ secrets.ENGINE_REPO }}
+          ssh-key: ${{ secrets.ENGINE_DEPLOY_KEY }}
+          path: .engine
+          persist-credentials: false
+      - uses: actions/cache@v4
+        if: env.HAS_ENGINE == 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            .engine/target
+          key: engine-${{ runner.os }}-${{ hashFiles('.engine/Cargo.lock', '.engine/crates/**/*.rs') }}
+          restore-keys: engine-${{ runner.os }}-
+      - uses: pnpm/action-setup@v4
+        if: env.HAS_ENGINE == 'true'
+      - uses: actions/setup-node@v4
+        if: env.HAS_ENGINE == 'true'
+        with:
+          node-version: 24
+      - name: Build engine
+        if: env.HAS_ENGINE == 'true'
+        working-directory: .engine
+        run: |
+          cargo build --release --locked --bin verdict-select
+          pnpm install --frozen-lockfile --filter "./packages/cli"
+          pnpm --filter "./packages/cli" build
+      - name: Latest coverage map
+        if: env.HAS_ENGINE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow coverage-map.yml --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          gh run download "$id" --repo "$GITHUB_REPOSITORY" -n coverage-map -D .shadow
+      - uses: actions/download-artifact@v4
+        if: env.HAS_ENGINE == 'true'
+        with:
+          pattern: junit-*
+          path: .shadow/junit
+      - name: Shadow selection
+        if: env.HAS_ENGINE == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || format('origin/{0}', inputs.base || 'main') }}
+        run: |
+          mkdir -p .shadow/junit
+          node .engine/tools/shadow/run.mjs --map .shadow/coverage-map.json --junit .shadow/junit \
+            --base "$BASE" --engine .engine/target/release/verdict-select --out .shadow/result.json \
+            | tee .shadow/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Comment on PR
+        if: env.HAS_ENGINE == 'true' && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment "${{ github.event.pull_request.number }}" --body-file .shadow/summary.md --edit-last --create-if-none
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_ENGINE == 'true'
+        with:
+          name: shadow-result-attempt-${{ github.run_attempt }}
+          path: .shadow/result.json
+          retention-days: 30
