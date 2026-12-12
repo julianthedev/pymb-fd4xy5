@@ -1,0 +1,50 @@
+name: Spec timings
+# Nightly: median duration per spec from recent PR runs' JUnit artifacts, used to balance shards.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  timings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAS_ENGINE: ${{ secrets.ENGINE_DEPLOY_KEY != '' }}
+    steps:
+      - name: Skip without engine access
+        if: env.HAS_ENGINE != 'true'
+        run: echo "::notice::skipped (no engine access)"
+      - uses: actions/checkout@v4
+        if: env.HAS_ENGINE == 'true'
+        with:
+          repository: ${{ secrets.ENGINE_REPO }}
+          ssh-key: ${{ secrets.ENGINE_DEPLOY_KEY }}
+          path: .engine
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        if: env.HAS_ENGINE == 'true'
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        if: env.HAS_ENGINE == 'true'
+        with:
+          node-version: 24
+      - name: Collect timings
+        if: env.HAS_ENGINE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          bash .engine/tools/shard/ci.sh timings "$GITHUB_REPOSITORY" out/spec-timings.json
+          echo "Specs with timings: $(jq '.specs|length' out/spec-timings.json) from $(jq .runs out/spec-timings.json) runs" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_ENGINE == 'true'
+        with:
+          name: spec-timings
+          path: out/spec-timings.json
+          retention-days: 30

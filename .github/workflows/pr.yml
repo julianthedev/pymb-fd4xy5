@@ -20,6 +20,13 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+      issues: write
+    env:
+      HAS_ENGINE: ${{ secrets.ENGINE_DEPLOY_KEY != '' }}
     outputs:
       matrix: ${{ steps.affected.outputs.matrix }}
       any: ${{ steps.affected.outputs.any }}
@@ -35,10 +42,29 @@ jobs:
       - run: pnpm install --frozen-lockfile
         env:
           CYPRESS_INSTALL_BINARY: 0
+      # Duration-balanced sharding (optional; falls back to static shards without it).
+      - uses: actions/checkout@v4
+        if: env.HAS_ENGINE == 'true'
+        with:
+          repository: ${{ secrets.ENGINE_REPO }}
+          ssh-key: ${{ secrets.ENGINE_DEPLOY_KEY }}
+          path: .engine
+          persist-credentials: false
+      - name: Latest spec timings
+        if: env.HAS_ENGINE == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow spec-timings.yml --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          [ -n "$id" ] && gh run download "$id" --repo "$GITHUB_REPOSITORY" -n spec-timings -D .timings
       - name: Compute affected e2e projects
         id: affected
         env:
           BASE: ${{ github.event.pull_request.base.sha || format('origin/{0}', inputs.base || 'main') }}
+          SHARD_PLANNER: ${{ env.HAS_ENGINE == 'true' && vars.BALANCED_SHARDS != 'false' && '.engine/tools/shard/ci.sh' || '' }}
+          SHARD_TIMINGS: .timings/spec-timings.json
+          SHARD_ARGS: --target-min ${{ vars.SHARD_TARGET_MIN || '1.25' }} --max-shards 4
         run: node tools/ci/affected-e2e.mjs "$BASE" >> "$GITHUB_OUTPUT"
       - name: Tag PR with affected apps
         if: github.event_name == 'pull_request'
@@ -64,6 +90,7 @@ jobs:
       project: ${{ matrix.project }}
       shard: ${{ matrix.shard }}
       shards: ${{ matrix.shards }}
+      specs: ${{ matrix.specs }}
 
   # Reports which specs test selection WOULD have run. Never skips anything, never fails the PR.
   shadow:

@@ -5,6 +5,7 @@ on:
       project: { type: string, required: true }
       shard: { type: number, default: 1 }
       shards: { type: number, default: 1 }
+      specs: { type: string, default: "", description: "Explicit comma-separated spec list (balanced plan)" }
   workflow_dispatch:
     inputs:
       project: { type: string, required: true, description: "e.g. shop-e2e" }
@@ -51,7 +52,11 @@ jobs:
           PROJECT: ${{ inputs.project }}
       - name: Select specs for this shard
         id: specs
-        run: echo "list=$(node tools/ci/shard-specs.mjs ${{ inputs.project }} ${{ inputs.shard }} ${{ inputs.shards }})" >> "$GITHUB_OUTPUT"
+        env:
+          PLANNED: ${{ inputs.specs }}
+        run: |
+          if [ -n "$PLANNED" ]; then list=$PLANNED; else list=$(node tools/ci/shard-specs.mjs ${{ inputs.project }} ${{ inputs.shard }} ${{ inputs.shards }}); fi
+          echo "list=$list" >> "$GITHUB_OUTPUT"
       - name: Cypress
         run: pnpm exec cypress run --project "apps/${{ inputs.project }}" --spec "${{ steps.specs.outputs.list }}"
         env:

@@ -54,3 +54,9 @@ test-output
 # test reports
 junit/
 coverage-map/
+
+# CI scratch (engine checkout, downloaded inputs)
+.engine
+.shadow
+.timings
+.shard-groups.json
