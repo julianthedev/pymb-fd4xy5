@@ -25,7 +25,7 @@ export function filterUsers(list: User[], query: string, onlyActive: boolean): U
   return list.filter(
     (u) =>
       (!onlyActive || u.active) &&
-      (!q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)),
+      (!q || u.name.toLowerCase().includes(q)),
   );
 }
 
