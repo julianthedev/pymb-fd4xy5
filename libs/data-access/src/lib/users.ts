@@ -38,3 +38,4 @@ export function countByRole(list: User[]): Record<Role, number> {
 export function getUser(id: string): User | undefined {
   return USERS.find((u) => u.id === id);
 }
+// touch: 2026-12-19T05:25:03.686Z
