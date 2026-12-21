@@ -6,6 +6,7 @@ on:
       shard: { type: number, default: 1 }
       shards: { type: number, default: 1 }
       specs: { type: string, default: "", description: "Explicit comma-separated spec list (balanced plan)" }
+      workload_scale: { type: string, default: "" }
   workflow_dispatch:
     inputs:
       project: { type: string, required: true, description: "e.g. shop-e2e" }
@@ -62,7 +63,7 @@ jobs:
         env:
           CYPRESS_RUN_RETRIES: ${{ vars.CYPRESS_RUN_RETRIES || 0 }}
           FAULTS_ENABLED: ${{ vars.FAULTS_ENABLED || 'true' }}
-          WORKLOAD_SCALE: ${{ vars.WORKLOAD_SCALE || 1 }}
+          WORKLOAD_SCALE: ${{ inputs.workload_scale || vars.WORKLOAD_SCALE || 1 }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

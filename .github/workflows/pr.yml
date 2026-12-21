@@ -6,6 +6,18 @@ on:
       base:
         description: Base branch for nx affected
         default: main
+      sharding:
+        description: "balanced (target-sized) | fixed (balanced, static shard counts) | static (round-robin)"
+        default: balanced
+      target_min:
+        description: balanced mode, minutes of spec time per shard
+        default: ""
+      workload_scale:
+        description: Override WORKLOAD_SCALE for this run
+        default: ""
+      experiment:
+        description: Experiment label (skips shadow mode so results stay clean)
+        default: ""
 
 permissions:
   contents: read
@@ -62,9 +74,10 @@ jobs:
         id: affected
         env:
           BASE: ${{ github.event.pull_request.base.sha || format('origin/{0}', inputs.base || 'main') }}
-          SHARD_PLANNER: ${{ env.HAS_ENGINE == 'true' && vars.BALANCED_SHARDS != 'false' && '.engine/tools/shard/ci.sh' || '' }}
+          SHARD_PLANNER: ${{ env.HAS_ENGINE == 'true' && vars.BALANCED_SHARDS != 'false' && inputs.sharding != 'static' && '.engine/tools/shard/ci.sh' || '' }}
+          SHARD_MODE: ${{ inputs.sharding || 'balanced' }}
           SHARD_TIMINGS: .timings/spec-timings.json
-          SHARD_ARGS: --target-min ${{ vars.SHARD_TARGET_MIN || '1.25' }} --max-shards 4
+          SHARD_ARGS: --target-min ${{ inputs.target_min || vars.SHARD_TARGET_MIN || '1.25' }} --max-shards 4
         run: node tools/ci/affected-e2e.mjs "$BASE" >> "$GITHUB_OUTPUT"
       - name: Tag PR with affected apps
         if: github.event_name == 'pull_request'
@@ -92,11 +105,12 @@ jobs:
       shard: ${{ matrix.shard }}
       shards: ${{ matrix.shards }}
       specs: ${{ matrix.specs }}
+      workload_scale: ${{ inputs.workload_scale || '' }}
 
   # Reports which specs test selection WOULD have run. Never skips anything, never fails the PR.
   shadow:
     needs: [plan, e2e]
-    if: always() && needs.plan.outputs.any == 'true'
+    if: always() && needs.plan.outputs.any == 'true' && !inputs.experiment
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true

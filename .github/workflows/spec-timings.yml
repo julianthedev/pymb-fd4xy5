@@ -4,6 +4,10 @@ on:
   schedule:
     - cron: '17 6 * * *'
   workflow_dispatch:
+    inputs:
+      branch:
+        description: Only runs whose head branch matches this regex
+        default: "^(?!exp/)"
 
 permissions:
   contents: read
@@ -38,9 +42,10 @@ jobs:
         if: env.HAS_ENGINE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.branch }}
         run: |
           mkdir -p out
-          bash .engine/tools/shard/ci.sh timings "$GITHUB_REPOSITORY" out/spec-timings.json
+          bash .engine/tools/shard/ci.sh timings "$GITHUB_REPOSITORY" out/spec-timings.json "${BRANCH:-^(?!exp/)}"
           echo "Specs with timings: $(jq '.specs|length' out/spec-timings.json) from $(jq .runs out/spec-timings.json) runs" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: env.HAS_ENGINE == 'true'

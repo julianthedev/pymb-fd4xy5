@@ -33,7 +33,10 @@ function planned() {
     return null;
   }
   try {
-    writeFileSync('.shard-groups.json', JSON.stringify({ groups: affected.map((name) => ({ name, specs: specsOf(name) })) }));
+    // SHARD_MODE=fixed: keep today's shard counts, only balance which specs go where.
+    const fixed = process.env.SHARD_MODE === 'fixed';
+    const groups = affected.map((name) => ({ name, specs: specsOf(name), ...(fixed ? { shards: SHARDS[name] ?? 1 } : {}) }));
+    writeFileSync('.shard-groups.json', JSON.stringify({ groups }));
     const args = (process.env.SHARD_ARGS || '').split(/\s+/).filter(Boolean);
     const raw = execFileSync('bash', [planner, 'plan', '.shard-groups.json', timings, ...args], {
       encoding: 'utf8',
