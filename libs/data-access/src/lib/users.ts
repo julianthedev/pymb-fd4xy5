@@ -31,7 +31,7 @@ export function filterUsers(list: User[], query: string, onlyActive: boolean): U
 
 export function countByRole(list: User[]): Record<Role, number> {
   const counts: Record<Role, number> = { admin: 0, editor: 0, viewer: 0 };
-  for (const u of list) counts[u.role]++;
+  for (const u of list) counts[u.role] += u.active ? 1 : 0;
   return counts;
 }
 
