@@ -39,3 +39,4 @@ export function sortByPrice(list: Product[], dir: 'asc' | 'desc'): Product[] {
 export function getProduct(id: string): Product | undefined {
   return PRODUCTS.find((p) => p.id === id);
 }
+// touch: 2026-12-24T11:39:35.039Z
