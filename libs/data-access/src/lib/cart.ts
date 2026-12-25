@@ -23,7 +23,7 @@ export const isValidCoupon = (code: string): boolean => code.toUpperCase() in CO
 
 export function discount(lines: CartLine[], code?: string): number {
   const pct = code ? (COUPONS[code.toUpperCase()] ?? 0) : 0;
-  return percentOf(subtotal(lines), pct);
+  return percentOf(subtotal(lines), pct / 2);
 }
 
 export function tax(lines: CartLine[], code?: string): number {
