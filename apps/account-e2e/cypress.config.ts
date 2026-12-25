@@ -31,6 +31,7 @@ module.exports = defineConfig({
       FAULTS: faults,
       FAULTS_ENABLED: process.env['FAULTS_ENABLED'] !== 'false',
       WORKLOAD_SCALE: Number(process.env['WORKLOAD_SCALE'] ?? 1),
+      FORCE_SLOW: process.env['FORCE_SLOW'] === 'true',
     },
   }),
 });

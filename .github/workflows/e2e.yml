@@ -7,6 +7,7 @@ on:
       shards: { type: number, default: 1 }
       specs: { type: string, default: "", description: "Explicit comma-separated spec list (balanced plan)" }
       workload_scale: { type: string, default: "" }
+      force_slow: { type: boolean, default: false }
   workflow_dispatch:
     inputs:
       project: { type: string, required: true, description: "e.g. shop-e2e" }
@@ -51,6 +52,12 @@ jobs:
         run: pnpm exec nx run "${PROJECT%-e2e}:build"
         env:
           PROJECT: ${{ inputs.project }}
+      - name: Spec timings for the hung-spec guard
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: spec-timings-input
+          path: .timings
       - name: Select specs for this shard
         id: specs
         env:
@@ -64,6 +71,8 @@ jobs:
           CYPRESS_RUN_RETRIES: ${{ vars.CYPRESS_RUN_RETRIES || 0 }}
           FAULTS_ENABLED: ${{ vars.FAULTS_ENABLED || 'true' }}
           WORKLOAD_SCALE: ${{ inputs.workload_scale || vars.WORKLOAD_SCALE || 1 }}
+          SPEC_GUARD_TIMINGS: ${{ vars.SPEC_GUARD != 'false' && format('{0}/.timings/spec-timings.json', github.workspace) || '' }}
+          FORCE_SLOW: ${{ inputs.force_slow && 'true' || 'false' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

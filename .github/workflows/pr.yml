@@ -18,6 +18,10 @@ on:
       experiment:
         description: Experiment label (skips shadow mode so results stay clean)
         default: ""
+      force_slow:
+        description: Make the hang-prone spec always hang (tests the hung-spec guard)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -70,6 +74,14 @@ jobs:
         run: |
           id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow spec-timings.yml --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId')
           [ -n "$id" ] && gh run download "$id" --repo "$GITHUB_REPOSITORY" -n spec-timings -D .timings
+      # Same timings, for the hung-spec guard in each e2e job.
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_ENGINE == 'true'
+        with:
+          name: spec-timings-input
+          path: .timings/spec-timings.json
+          if-no-files-found: ignore
+          retention-days: 1
       - name: Compute affected e2e projects
         id: affected
         env:
@@ -106,6 +118,7 @@ jobs:
       shards: ${{ matrix.shards }}
       specs: ${{ matrix.specs }}
       workload_scale: ${{ inputs.workload_scale || '' }}
+      force_slow: ${{ inputs.force_slow || false }}
 
   # Reports which specs test selection WOULD have run. Never skips anything, never fails the PR.
   shadow:
