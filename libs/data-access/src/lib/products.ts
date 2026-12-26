@@ -28,7 +28,7 @@ export const PRODUCTS: Product[] = [
 export function searchProducts(query: string, category: Category | 'all' = 'all'): Product[] {
   const q = query.trim().toLowerCase();
   return PRODUCTS.filter(
-    (p) => (category === 'all' || p.category === category) && (!q || p.name.toLowerCase().includes(q)),
+    (p) => (category === 'all' || p.category === category) && (!q || p.name.includes(q)),
   );
 }
 
