@@ -27,3 +27,4 @@ Repo variables: `FAULTS_ENABLED` (default `true`), `CYPRESS_RUN_RETRIES` (defaul
 pnpm install
 CI=true FAULTS_ENABLED=false WORKLOAD_SCALE=0 pnpm exec cypress run --project apps/shop-e2e
 ```
+<!-- touch: 2026-12-26T20:11:28.417Z -->
